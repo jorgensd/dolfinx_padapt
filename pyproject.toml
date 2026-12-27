@@ -17,7 +17,7 @@ dependencies = ["fenics-dolfinx>=0.12.0.dev0,<0.13.0", "gmsh", "slepc4py"]
 plot = ["pyvista>=0.45.0", "matplotlib", "imageio"]
 docs = ["dolfinx-padapt[plot]", "jupyter-book<2.0", "jupytext", "sphinx-codeautolink"]
 test = ["pytest"]
-dev = ["ruff", "pre-commit"]
+dev = ["ruff", "pre-commit", "bump-my-version"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -49,3 +49,60 @@ section-order = ["future", "standard-library", "mpi", "third-party", "first-part
 "demos/*" = ["E501"]
 # Kept identical to the scripts of the DOLFINx tutorial, run with Python >= 3.11 (tomllib)
 ".github/*" = ["I001"]
+
+[tool.bumpversion]
+allow_dirty = false
+commit = true
+message = "Bump version: {current_version} → {new_version}"
+# Releases are tagged by hand, as a pushed v* tag publishes the web page: see Releasing in README.md
+tag = false
+sign_tags = false
+tag_name = "v{new_version}"
+tag_message = "Bump version: {current_version} → {new_version}"
+current_version = "0.12.0.dev0"
+# X.Y.Z.devN while developing, X.Y.Z when released
+parse = '(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)(\.(?P<release>dev)(?P<pre_n>\d+))?'
+serialize = ["{major}.{minor}.{patch}.{release}{pre_n}", "{major}.{minor}.{patch}"]
+
+[tool.bumpversion.parts.release]
+# "final" is the released state: never written in the version, reached with `bump release`
+values = ["dev", "final"]
+optional_value = "final"
+
+[[tool.bumpversion.files]]
+filename = "pyproject.toml"
+# Anchored, so it is the [project] version and not current_version
+regex = true
+search = '^version = "{current_version}"$'
+replace = 'version = "{new_version}"'
+
+# The installation instructions are for DOLFINx main and nightly while developing the next minor
+# version. Keep these before those for a release: `--new-version` applies both, in this order.
+[[tool.bumpversion.files]]
+filename = "installation.md"
+include_bumps = ["major", "minor"]
+regex = true
+search = 'DOLFINx \((the main branch, which will become )?v\d+\.\d+\)'
+replace = 'DOLFINx (the main branch, which will become v{new_major}.{new_minor})'
+
+[[tool.bumpversion.files]]
+filename = "installation.md"
+include_bumps = ["major", "minor"]
+regex = true
+search = 'dolfinx/lab:(nightly|v\d+\.\d+\.\d+)'
+replace = 'dolfinx/lab:nightly'
+
+# ... and for DOLFINx X.Y when released. A patch release already is
+[[tool.bumpversion.files]]
+filename = "installation.md"
+include_bumps = ["release"]
+ignore_missing_version = true
+search = 'DOLFINx (the main branch, which will become v{new_major}.{new_minor})'
+replace = 'DOLFINx (v{new_major}.{new_minor})'
+
+[[tool.bumpversion.files]]
+filename = "installation.md"
+include_bumps = ["release"]
+ignore_missing_version = true
+search = 'dolfinx/lab:nightly'
+replace = 'dolfinx/lab:v{new_major}.{new_minor}.0'

@@ -37,6 +37,36 @@ mpirun -n 2 python3 demo_submesh.py
 
 The tests are run with `python3 -m pytest tests`.
 
+## Releasing
+
+The version follows that of DOLFINx, and is managed with
+[bump-my-version](https://callowayproject.github.io/bump-my-version/) (installed with the `dev`
+dependencies), configured in [pyproject.toml](pyproject.toml). Between releases it is a development
+version, `X.Y.Z.dev0`; a release drops the suffix. A bump also updates the DOLFINx version and image
+in [installation.md](installation.md). Each bump makes a commit but no tag, so start from a clean
+working tree. `bump-my-version show-bump` previews what each bump gives.
+
+1. On a branch, run `bump-my-version bump release` (`0.12.0.dev0 -> 0.12.0`), open a pull request
+   and merge it.
+2. Tag the merged commit on `main`. Pushing the tag builds and tests the documentation in
+   `ghcr.io/fenics/dolfinx/lab:v0.12.0`, and publishes it as `stable`:
+
+   ```bash
+   git switch main && git pull
+   git tag v0.12.0
+   git push origin v0.12.0
+   ```
+
+3. In a new pull request, start the next version with `bump-my-version bump minor`
+   (`0.12.0 -> 0.13.0.dev0`).
+
+For a patch release, use `bump patch` (`0.12.0 -> 0.12.1.dev0`) in step 3, and then start again from
+step 1.
+
+The bounds on `fenics-dolfinx` in [pyproject.toml](pyproject.toml) are set by hand. The upper one
+must allow DOLFINx nightly, so raise it as soon as nightly moves to a new minor version (`<0.14.0`
+when nightly is `0.13.0.dev0`).
+
 ## License
 
 MIT, see [LICENSE](LICENSE).

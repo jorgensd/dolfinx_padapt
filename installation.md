@@ -1,8 +1,9 @@
 # Getting started
 
 ## Installation
-`dolfinx_padapt` is a pure Python package, which requires DOLFINx (the main branch, which will
-become v0.12) with PETSc and SLEPc, and GMSH. With these installed, run
+`dolfinx_padapt` is a pure Python package, which requires
+DOLFINx >= v0.12 with PETSc and SLEPc, and GMSH.
+With these installed, run
 
 ```bash
 python3 -m pip install --no-build-isolation .

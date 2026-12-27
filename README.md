@@ -46,10 +46,11 @@ version, `X.Y.Z.dev0`; a release drops the suffix. A bump also updates the DOLFI
 in [installation.md](installation.md). Each bump makes a commit but no tag, so start from a clean
 working tree. `bump-my-version show-bump` previews what each bump gives.
 
-1. On a branch, run `bump-my-version bump release` (`0.12.0.dev0 -> 0.12.0`), open a pull request
-   and merge it.
+1. On a branch, run `bump-my-version bump release` (`0.12.0.dev0 -> 0.12.0`) and open a pull request.
+   Its tests and book build also run in the image of that DOLFINx release. Merge it once they pass.
 2. Tag the merged commit on `main`. Pushing the tag builds and tests the documentation in
-   `ghcr.io/fenics/dolfinx/lab:v0.12.0`, and publishes it as `stable`:
+   `ghcr.io/fenics/dolfinx/lab:v0.12.0`, and then starts a "Publish book" run on `main` that
+   publishes it as `stable`:
 
    ```bash
    git switch main && git pull
@@ -63,9 +64,7 @@ working tree. `bump-my-version show-bump` previews what each bump gives.
 For a patch release, use `bump patch` (`0.12.0 -> 0.12.1.dev0`) in step 3, and then start again from
 step 1.
 
-The bounds on `fenics-dolfinx` in [pyproject.toml](pyproject.toml) are set by hand. The upper one
-must allow DOLFINx nightly, so raise it as soon as nightly moves to a new minor version (`<0.14.0`
-when nightly is `0.13.0.dev0`).
+The lower bound on `fenics-dolfinx` in [pyproject.toml](pyproject.toml) is set by hand.
 
 ## License
 

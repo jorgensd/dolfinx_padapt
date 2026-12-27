@@ -23,7 +23,10 @@ Subcommands, in the order the deploy workflow uses them:
 - ``assemble``: unpack each version, write ``versions.json``, the redirects and ``404.html``.
 - ``inject``: add the version switcher to every page.
 
-and ``latest``: the newest release, which the scheduled build of the stable book builds.
+and, for the other workflows:
+
+- ``latest``: the newest release, which the scheduled build of the stable book builds.
+- ``images``: the images to test a pull request in, nightly and that of the release it is for.
 
 The archive keeps the tarballs the web page was last put together from, and nothing else.
 """
@@ -184,14 +187,10 @@ def plan(args):
         )
     )
 
-    # Every build is tested before it is published
-    tests = [j for j in build if j is not main]
+    # Every build is tested before it is published, so this is also what to test
     write_outputs(
         matrix=json.dumps({"include": build}),
         build="true" if build else "false",
-        main_ref=head if main in build else "",
-        tests=json.dumps({"include": tests}),
-        test="true" if tests else "false",
     )
 
 
@@ -203,6 +202,27 @@ def latest(args):
     newest = slots[0]
     print(f"Newest release: {newest['name']} ({newest['ref']}) in {newest['image']}")
     write_outputs(**newest)
+
+
+def images(args):
+    """Nightly, and the image of the release this commit is for: that of the version in
+    pyproject.toml, tagged or not, or of the newest tag, if any, for a development version."""
+    config = tomllib.loads(CONFIG.read_text())
+    include = [{"label": "nightly", "image": config["nightly_image"]}]
+    if not args.nightly_only:
+        project = tomllib.loads((REPO / "pyproject.toml").read_text())["project"]
+        name = f"v{project['version']}"
+        if version(name) is None:
+            slots = releases(config, tags())
+        else:
+            slots = releases(config, {name: git("rev-parse", "HEAD").strip()})
+        if slots:
+            include.append({"label": "release", "image": slots[0]["image"]})
+        else:
+            print(f"::notice::There is no release from v{config['oldest']} on to test in")
+    for job in include:
+        print(f"Testing {job['label']} in {job['image']}")
+    write_outputs(matrix=json.dumps({"include": include}))
 
 
 def gate(args):
@@ -217,9 +237,10 @@ def gate(args):
     main = site_plan["main"]
     # main is never marked, as it is built again on every push
     (args.fresh / failed(main["asset"])).unlink(missing_ok=True)
-    if args.main_tests != "success" and (args.fresh / main["asset"]).exists():
+    tarball = args.fresh / main["asset"]
+    if tarball.exists() and not (args.fresh / tested(main["asset"])).exists():
         print("::warning::The tests of main didn't pass, keeping its archived build")
-        (args.fresh / main["asset"]).unlink()
+        tarball.unlink()
 
     for slot in site_plan["releases"]:
         if slot["asset"] not in site_plan["build"]:
@@ -437,9 +458,12 @@ def main():
     p = commands.add_parser("latest", help="The newest release")
     p.set_defaults(func=latest)
 
+    p = commands.add_parser("images", help="Images to test in, as a job matrix")
+    p.add_argument("--nightly-only", action="store_true", help="Leave out the image of a release")
+    p.set_defaults(func=images)
+
     p = commands.add_parser("gate", help="Leave out the builds that failed")
     p.add_argument("--plan", **site_plan)
-    p.add_argument("--main-tests", default="", help="Result of the tests of main")
     p.add_argument("fresh", type=Path, help="Builds and marks from this run")
     p.set_defaults(func=gate)
 

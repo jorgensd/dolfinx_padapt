@@ -1,47 +1,51 @@
-name: Test stable release
+name: Tests
 
-# Runs the tests and demos in the DOLFINx image of a release. The deploy workflow uses this
-# to test each release it builds before publishing it, and it uploads a mark of whether the tests
-# passed. On a pull request (or by hand) it tests the code in the image of the newest release, as
-# listed by .github/docs-versions.toml, to show whether it works in the newest DOLFINx release.
+# Runs the tests and demos, and builds the book, both in DOLFINx nightly and in the image of a
+# release: the one that the version in pyproject.toml is for, tagged or not, so that a release is
+# tested before it is tagged, or else (for a development version) the newest tagged one, if any.
+# The daily run only uses nightly.
+#
+# deploy.yml calls this with what to test instead, to test every version it builds before publishing
+# it. Each test then uploads a mark of whether it passed, as a matrix only has one result.
 on:
   pull_request:
     branches:
       - main
   workflow_dispatch:
+  schedule:
+    - cron: "0 9 * * *"
   workflow_call:
     inputs:
-      ref:
-        description: "Commit to test"
+      matrix:
+        description: "Job matrix of what to test, with the label, ref, image and asset of each"
         type: string
         required: true
-      image:
-        description: "DOLFINx image to test in"
-        type: string
-        required: true
-      asset:
-        description: "Tarball of the HTML of the commit, named in the mark of whether the tests passed"
-        type: string
-        default: ""
+
+permissions:
+  contents: read
 
 jobs:
-  latest:
-    if: ${{ !inputs.image }}
+  images:
+    if: ${{ !inputs.matrix }}
     runs-on: ubuntu-latest
     outputs:
-      image: ${{ steps.latest.outputs.image }}
+      matrix: ${{ steps.images.outputs.matrix }}
     steps:
       - uses: actions/checkout@v7
 
-      - name: Find the newest release
-        id: latest
-        run: python3 .github/scripts/docs_site.py latest
+      - name: Find the images to test in
+        id: images
+        run: python3 .github/scripts/docs_site.py images ${{ github.event_name == 'schedule' && '--nightly-only' || '' }}
 
   test:
-    needs: latest
-    if: ${{ !cancelled() && (inputs.image || needs.latest.result == 'success') }}
+    needs: images
+    if: ${{ !cancelled() && (inputs.matrix || needs.images.result == 'success') }}
+    name: test (${{ matrix.label }})
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(inputs.matrix || needs.images.outputs.matrix) }}
     runs-on: ubuntu-latest
-    container: ${{ inputs.image || needs.latest.outputs.image }}
+    container: ${{ matrix.image }}
     env:
       DEB_PYTHON_INSTALL_LAYOUT: deb_system
       PYVISTA_OFF_SCREEN: true
@@ -51,7 +55,7 @@ jobs:
       OMPI_ALLOW_RUN_AS_ROOT: 1
       OMPI_ALLOW_RUN_AS_ROOT_CONFIRM: 1
       PRTE_MCA_rmaps_default_mapping_policy: :oversubscribe
-      ASSET: ${{ inputs.asset }}
+      ASSET: ${{ matrix.asset }}
 
     defaults:
       run:
@@ -63,7 +67,7 @@ jobs:
 
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ matrix.ref }}
           path: checkout
 
       - id: install
@@ -95,14 +99,14 @@ jobs:
 
       - name: Mark the tests as passed
         id: passed
-        if: ${{ inputs.asset }}
+        if: ${{ matrix.asset }}
         working-directory: .
         run: echo "${ASSET%.tar.gz}" > "${ASSET%.tar.gz}.tested"
 
       - uses: actions/upload-artifact@v7
-        if: ${{ inputs.asset }}
+        if: ${{ matrix.asset }}
         with:
-          name: tested-${{ inputs.asset }}
+          name: tested-${{ matrix.asset }}
           path: "*.tested"
           retention-days: 2
           if-no-files-found: error
@@ -111,17 +115,30 @@ jobs:
       # before the tests could run, such as of a checkout, is more likely to be passing.
       - name: Mark the tests as failed
         id: failed
-        if: ${{ failure() && inputs.asset && steps.install.outcome == 'success' && steps.passed.outcome != 'success' }}
+        if: ${{ failure() && matrix.asset && steps.install.outcome == 'success' && steps.passed.outcome != 'success' }}
         working-directory: .
         env:
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          WHAT: ${{ inputs.ref }} in ${{ inputs.image }}
+          WHAT: ${{ matrix.ref }} in ${{ matrix.image }}
         run: |
           echo "Tests of ${WHAT} failed: ${RUN}" > "${ASSET%.tar.gz}.failed"
 
       - uses: actions/upload-artifact@v7
         if: ${{ failure() && steps.failed.outcome == 'success' }}
         with:
-          name: failed-test-${{ inputs.asset }}
+          name: failed-test-${{ matrix.asset }}
           path: "*.failed"
           retention-days: 2
+
+  # Skipped along with images when called by deploy.yml, which builds the book itself
+  book:
+    needs: images
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.images.outputs.matrix) }}
+    uses: ./.github/workflows/book_stable.yml
+    with:
+      label: ${{ matrix.label }}
+      ref: ${{ github.sha }}
+      image: ${{ matrix.image }}
+      asset: docs-${{ matrix.label }}.tar.gz

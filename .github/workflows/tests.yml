@@ -50,7 +50,8 @@ jobs:
       DEB_PYTHON_INSTALL_LAYOUT: deb_system
       PYVISTA_OFF_SCREEN: true
       PYVISTA_JUPYTER_BACKEND: html
-      LIBGL_ALWAYS_SOFTWARE: 1
+      # Without this, VTK tries X11 before EGL, and warns that there is no X server
+      VTK_DEFAULT_OPENGL_WINDOW: vtkEGLRenderWindow
       PIP_BREAK_SYSTEM_PACKAGES: 1
       OMPI_ALLOW_RUN_AS_ROOT: 1
       OMPI_ALLOW_RUN_AS_ROOT_CONFIRM: 1
